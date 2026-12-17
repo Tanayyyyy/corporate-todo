@@ -1264,6 +1264,13 @@
     });
   }
 
+  function syncBodyModalState() {
+    const anyOpen =
+      el.editModalBackdrop.classList.contains('is-open') ||
+      el.alertsModalBackdrop.classList.contains('is-open');
+    document.body.classList.toggle('modal-open', anyOpen);
+  }
+
   function openEditModal(id) {
     const task = state.tasks.find((t) => t.id === id);
     if (!task) return;
@@ -1283,20 +1290,31 @@
     el.editTaskCategory.value = task.category || '';
 
     el.editModalBackdrop.classList.add('is-open');
-    setTimeout(() => el.editTaskTitle.focus(), 40);
+    syncBodyModalState();
+    const modalBody = el.editModalBackdrop.querySelector('.modal-body');
+    if (modalBody) modalBody.scrollTop = 0;
+
+    if (window.matchMedia && window.matchMedia('(hover: hover)').matches) {
+      setTimeout(() => el.editTaskTitle.focus(), 40);
+    }
   }
 
   function closeEditModal() {
     el.editModalBackdrop.classList.remove('is-open');
+    syncBodyModalState();
   }
 
   function openAlertsModal() {
     updateAlertsUI();
     el.alertsModalBackdrop.classList.add('is-open');
+    syncBodyModalState();
+    const modalBody = el.alertsModalBackdrop.querySelector('.modal-body');
+    if (modalBody) modalBody.scrollTop = 0;
   }
 
   function closeAlertsModal() {
     el.alertsModalBackdrop.classList.remove('is-open');
+    syncBodyModalState();
   }
 
   function applyReminderPreset(preset) {

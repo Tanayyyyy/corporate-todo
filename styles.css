@@ -1298,8 +1298,12 @@ kbd {
 }
 
 /* ==========================================================================
-   Modal Dialog (Edit Task)
+   Modal Dialog (Edit Task & Alerts — Pinned Header/Footer + Scroll Body)
    ========================================================================== */
+
+body.modal-open {
+  overflow: hidden;
+}
 
 .modal-backdrop {
   position: fixed;
@@ -1309,7 +1313,9 @@ kbd {
   display: none;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   z-index: 100;
 }
 
@@ -1320,11 +1326,15 @@ kbd {
 .modal-card {
   width: 100%;
   max-width: 520px;
+  max-height: min(90dvh, calc(100vh - 32px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
-  padding: 22px;
+  padding: 0;
   animation: modalIn 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -1340,17 +1350,38 @@ kbd {
 }
 
 .modal-header {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 16px;
+  gap: 12px;
+  padding: 16px 20px 13px;
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .modal-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 1.3rem;
+  font-size: 1.25rem;
   font-weight: 500;
+}
+
+.modal-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.modal-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 16px 20px;
 }
 
 .form-grid {
@@ -1368,6 +1399,7 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 5px;
+  min-width: 0;
 }
 
 .form-label {
@@ -1378,6 +1410,8 @@ kbd {
 
 .form-control {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   min-height: 40px;
   padding: 8px 12px;
   border-radius: var(--radius-sm);
@@ -1388,19 +1422,21 @@ kbd {
 }
 
 textarea.form-control {
-  min-height: 86px;
+  min-height: 78px;
   resize: vertical;
   line-height: 1.45;
 }
 
 .modal-footer {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-top: 20px;
-  padding-top: 14px;
+  margin-top: 0;
+  padding: 12px 20px;
   border-top: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
 }
 
 .modal-footer-right {
@@ -1418,6 +1454,7 @@ textarea.form-control {
   bottom: 22px;
   left: 50%;
   transform: translateX(-50%) translateY(16px);
+  max-width: calc(100vw - 24px);
   background: var(--action-bg);
   color: var(--action-ink);
   padding: 10px 16px;
@@ -1632,8 +1669,6 @@ textarea.form-control {
 /* Work Notifications Modal */
 .modal-card-wide {
   max-width: 560px;
-  max-height: 90dvh;
-  overflow-y: auto;
 }
 
 .modal-subtitle {
@@ -1887,6 +1922,12 @@ textarea.form-control {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .composer-fields input,
+  .composer-fields select {
+    min-width: 0;
+    max-width: 100%;
+  }
+
   .field-input-sm,
   .field-time {
     width: 100%;
@@ -1905,11 +1946,81 @@ textarea.form-control {
     padding: 13px 15px;
   }
 
+  .modal-backdrop {
+    align-items: flex-end;
+    padding: 10px 10px 0;
+  }
+
+  .modal-card {
+    max-height: calc(100dvh - 12px);
+    border-radius: 16px 16px 0 0;
+  }
+
+  .modal-header {
+    padding: 14px 16px 11px;
+  }
+
+  .modal-body {
+    padding: 14px 16px;
+  }
+
+  .modal-footer {
+    padding: 12px 16px max(12px, env(safe-area-inset-bottom));
+  }
+
+  .form-grid {
+    gap: 11px;
+  }
+
   .form-row-2 {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  textarea.form-control {
+    min-height: 64px;
   }
 
   .kbd-hint {
     display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .modal-footer .btn-subtle,
+  .modal-footer .btn-primary {
+    padding: 0 11px;
+    font-size: 0.82rem;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 340px) {
+  .form-row-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-height: 500px) {
+  .modal-backdrop {
+    padding: 8px;
+    align-items: center;
+  }
+
+  .modal-card {
+    max-height: calc(100dvh - 16px);
+    border-radius: 12px;
+  }
+
+  .modal-header {
+    padding: 10px 16px 9px;
+  }
+
+  .modal-body {
+    padding: 10px 16px;
+  }
+
+  .modal-footer {
+    padding: 9px 16px;
   }
 }
