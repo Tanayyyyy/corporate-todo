@@ -281,7 +281,15 @@
     layoutSplitBtn: document.getElementById('layoutSplitBtn'),
     layoutUnifiedBtn: document.getElementById('layoutUnifiedBtn'),
 
+    filterToggleBtn: document.getElementById('filterToggleBtn'),
+    filterDrawer: document.getElementById('filterDrawer'),
+    filterActiveDot: document.getElementById('filterActiveDot'),
+    activeFilterChip: document.getElementById('activeFilterChip'),
+    activeFilterChipLabel: document.getElementById('activeFilterChipLabel'),
+
+    composerCard: document.getElementById('composerCard'),
     composerForm: document.getElementById('taskComposerForm'),
+    composerOptionsBtn: document.getElementById('composerOptionsBtn'),
     newTaskTitle: document.getElementById('newTaskTitle'),
     composerWsButtons: Array.from(document.querySelectorAll('.ws-choice')),
     newTaskPriority: document.getElementById('newTaskPriority'),
@@ -816,7 +824,7 @@
     el.themeIconMoon.style.display = isDark ? 'none' : 'block';
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute('content', isDark ? '#111316' : '#f6f4ef');
+      metaTheme.setAttribute('content', isDark ? '#101215' : '#f7f6f2');
     }
   }
 
@@ -824,7 +832,7 @@
     const on = Boolean(state.prefs.privacyMode);
     document.body.classList.toggle('privacy-mode', on);
     el.privacyToggleBtn.setAttribute('aria-pressed', String(on));
-    el.privacyToggleLabel.textContent = on ? 'Private Shielded' : 'Screen-Share Safe';
+    el.privacyToggleLabel.textContent = on ? 'Private Shielded' : 'Safe Mode';
   }
 
   function syncComposerWorkspace(ws) {
@@ -833,9 +841,17 @@
       btn.setAttribute('aria-pressed', String(btn.dataset.choice === ws));
     });
     el.newTaskTitle.placeholder =
-      ws === 'corporate'
-        ? 'Add a corporate deliverable, meeting follow-up, or action item...'
-        : 'Add a private errand, health reminder, or personal goal...';
+      ws === 'corporate' ? 'Add a corporate task...' : 'Add a private task...';
+  }
+
+  function setComposerExpanded(expanded) {
+    el.composerCard.classList.toggle('is-expanded', expanded);
+    el.composerOptionsBtn.setAttribute('aria-expanded', String(expanded));
+  }
+
+  function setFilterDrawerOpen(open) {
+    el.filterDrawer.classList.toggle('is-open', open);
+    el.filterToggleBtn.setAttribute('aria-expanded', String(open));
   }
 
   function filterAndSortTasks(tasks) {
@@ -895,36 +911,48 @@
   function renderTaskRow(task, showWorkspaceBadge) {
     const dueInfo = formatDueDate(task.due, task.completed);
     const remInfo = formatReminderLabel(task.reminderAt, task.completed);
-    const prioClass =
-      task.priority === 'urgent'
-        ? 'meta-prio-urgent'
-        : task.priority === 'high'
-        ? 'meta-prio-high'
-        : 'meta-prio-normal';
 
-    const wsBadge = showWorkspaceBadge
-      ? `<span class="meta-tag ${
-          task.workspace === 'corporate' ? 'meta-ws-corp' : 'meta-ws-priv'
-        }">${task.workspace === 'corporate' ? 'Corporate' : 'Private'}</span>`
-      : '';
+    const metaParts = [];
 
-    const catBadge = task.category
-      ? `<span class="meta-tag meta-category">${escapeHtml(task.category)}</span>`
-      : '';
+    if (showWorkspaceBadge) {
+      metaParts.push(
+        `<span class="meta-inline-ws ${task.workspace === 'corporate' ? 'is-corp' : 'is-priv'}">
+           <span class="tab-dot ${task.workspace === 'corporate' ? 'tab-dot-corp' : 'tab-dot-priv'}" aria-hidden="true"></span>
+           ${task.workspace === 'corporate' ? 'Corporate' : 'Private'}
+         </span>`
+      );
+    }
 
-    const dueBadge = dueInfo
-      ? `<span class="meta-due ${dueInfo.cls}">${escapeHtml(dueInfo.text)}</span>`
-      : '';
+    if (task.priority === 'urgent' || task.priority === 'high') {
+      metaParts.push(
+        `<span class="meta-inline-prio ${task.priority === 'urgent' ? 'is-urgent' : 'is-high'}">
+           <span class="meta-prio-dot" aria-hidden="true"></span>
+           ${task.priority === 'urgent' ? 'Urgent' : 'High'}
+         </span>`
+      );
+    }
 
-    const remBadge = remInfo
-      ? `<span class="meta-reminder ${remInfo.isDueNow ? 'is-due-now' : ''}" title="Scheduled reminder">
+    if (remInfo) {
+      metaParts.push(
+        `<span class="meta-reminder ${remInfo.isDueNow ? 'is-due-now' : ''}" title="Scheduled reminder">
            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
              <path d="M13.73 21a2 2 0 0 1-3.46 0" />
            </svg>
            ${escapeHtml(remInfo.text)}
          </span>`
-      : '';
+      );
+    }
+
+    if (dueInfo) {
+      metaParts.push(`<span class="meta-due ${dueInfo.cls}">${escapeHtml(dueInfo.text)}</span>`);
+    }
+
+    if (task.category) {
+      metaParts.push(`<span class="meta-inline-tag">#${escapeHtml(task.category)}</span>`);
+    }
+
+    const metaHtml = metaParts.length > 0 ? `<div class="task-meta">${metaParts.join('')}</div>` : '';
 
     const notesHtml = task.notes
       ? `<p class="task-notes">${escapeHtml(task.notes)}</p>`
@@ -950,13 +978,7 @@
             <p class="task-title">${escapeHtml(task.title)}</p>
           </div>
           ${notesHtml}
-          <div class="task-meta">
-            ${wsBadge}
-            <span class="meta-tag ${prioClass}">${PRIORITY_LABELS[task.priority] || 'P3 · Normal'}</span>
-            ${catBadge}
-            ${remBadge}
-            ${dueBadge}
-          </div>
+          ${metaHtml}
         </div>
 
         <div class="task-actions">
@@ -989,7 +1011,7 @@
     `;
   }
 
-  function renderPanel({ panelKey, title, badgeText, badgeClass, tasks, showWorkspaceBadge, emptyTitle, emptyDesc }) {
+  function renderPanel({ panelKey, title, dotClass, tasks, showWorkspaceBadge, emptyTitle, emptyDesc }) {
     const activeCount = tasks.filter((t) => !t.completed).length;
     const listHtml =
       tasks.length > 0
@@ -1016,10 +1038,10 @@
       <article class="task-panel" data-panel="${panelKey}">
         <header class="panel-header">
           <div class="panel-title-wrap">
-            ${badgeText ? `<span class="panel-badge ${badgeClass}">${badgeText}</span>` : ''}
+            ${dotClass ? `<span class="panel-dot ${dotClass}" aria-hidden="true"></span>` : ''}
             <h2 class="panel-heading">${escapeHtml(title)}</h2>
           </div>
-          <span class="panel-count">${tasks.length} shown</span>
+          <span class="panel-count">${tasks.length}</span>
         </header>
         <div class="panel-body-masked">
           ${shieldHtml}
@@ -1027,6 +1049,25 @@
         </div>
       </article>
     `;
+  }
+
+  function getActiveFilterChipText() {
+    const labels = {
+      today: 'Due Today',
+      reminders: 'Reminders',
+      priority: 'P1 & P2',
+      completed: 'Completed',
+      all: 'Everything',
+    };
+    const parts = [];
+    if (state.prefs.filter !== 'active') {
+      parts.push(labels[state.prefs.filter] || state.prefs.filter);
+    }
+    const q = state.search.trim();
+    if (q) {
+      parts.push(`"${q.length > 16 ? `${q.slice(0, 15)}…` : q}"`);
+    }
+    return parts.join(' · ');
   }
 
   function render() {
@@ -1060,6 +1101,16 @@
     });
     el.sortSelect.value = state.prefs.sort;
 
+    const filterSummary = getActiveFilterChipText();
+    const hasCustomFilter = Boolean(filterSummary);
+    el.filterActiveDot.style.display = hasCustomFilter ? 'inline-block' : 'none';
+    if (hasCustomFilter) {
+      el.activeFilterChipLabel.textContent = filterSummary;
+      el.activeFilterChip.style.display = 'inline-flex';
+    } else {
+      el.activeFilterChip.style.display = 'none';
+    }
+
     const isSplit = state.prefs.workspace === 'all' && state.prefs.layout === 'split';
     el.boardContainer.classList.toggle('is-split', isSplit);
 
@@ -1071,8 +1122,7 @@
         renderPanel({
           panelKey: 'corporate',
           title: 'Corporate',
-          badgeText: 'Work',
-          badgeClass: 'panel-badge-corp',
+          dotClass: 'panel-dot-corp',
           tasks: corpTasks,
           showWorkspaceBadge: false,
           emptyTitle: 'Corporate desk is clear',
@@ -1081,8 +1131,7 @@
         renderPanel({
           panelKey: 'private',
           title: 'Private',
-          badgeText: 'Personal',
-          badgeClass: 'panel-badge-priv',
+          dotClass: 'panel-dot-priv',
           tasks: privTasks,
           showWorkspaceBadge: false,
           emptyTitle: 'No private tasks matching this view',
@@ -1092,9 +1141,8 @@
       const corpTasks = filterAndSortTasks(state.tasks.filter((t) => t.workspace === 'corporate'));
       el.boardContainer.innerHTML = renderPanel({
         panelKey: 'corporate',
-        title: 'Corporate Workspace',
-        badgeText: 'Work',
-        badgeClass: 'panel-badge-corp',
+        title: 'Corporate',
+        dotClass: 'panel-dot-corp',
         tasks: corpTasks,
         showWorkspaceBadge: false,
         emptyTitle: 'No corporate tasks here',
@@ -1104,9 +1152,8 @@
       const privTasks = filterAndSortTasks(state.tasks.filter((t) => t.workspace === 'private'));
       el.boardContainer.innerHTML = renderPanel({
         panelKey: 'private',
-        title: 'Private Workspace',
-        badgeText: 'Personal',
-        badgeClass: 'panel-badge-priv',
+        title: 'Private',
+        dotClass: 'panel-dot-priv',
         tasks: privTasks,
         showWorkspaceBadge: false,
         emptyTitle: 'No private tasks here',
@@ -1116,9 +1163,8 @@
       const allTasks = filterAndSortTasks(state.tasks);
       el.boardContainer.innerHTML = renderPanel({
         panelKey: 'unified',
-        title: 'All Tasks (Unified)',
-        badgeText: '',
-        badgeClass: '',
+        title: 'All Tasks',
+        dotClass: '',
         tasks: allTasks,
         showWorkspaceBadge: true,
         emptyTitle: 'Nothing matches your current filter',
@@ -1167,6 +1213,7 @@
     el.newTaskCategory.value = '';
     el.newTaskReminderTime.value = '';
     el.newTaskPriority.value = 'normal';
+    setComposerExpanded(false);
     render();
 
     if (reminderAt) {
@@ -1382,6 +1429,27 @@
   function bindEvents() {
     el.composerForm.addEventListener('submit', addTask);
 
+    el.newTaskTitle.addEventListener('focus', () => {
+      setComposerExpanded(true);
+    });
+
+    el.composerOptionsBtn.addEventListener('click', () => {
+      const next = !el.composerCard.classList.contains('is-expanded');
+      setComposerExpanded(next);
+    });
+
+    document.addEventListener('click', (e) => {
+      if (
+        el.composerCard.classList.contains('is-expanded') &&
+        !el.composerCard.contains(e.target) &&
+        !el.newTaskTitle.value.trim() &&
+        !el.newTaskReminderTime.value &&
+        !el.newTaskCategory.value.trim()
+      ) {
+        setComposerExpanded(false);
+      }
+    });
+
     el.composerWsButtons.forEach((btn) => {
       btn.addEventListener('click', () => {
         syncComposerWorkspace(btn.dataset.choice);
@@ -1409,6 +1477,22 @@
 
     el.layoutUnifiedBtn.addEventListener('click', () => {
       state.prefs.layout = 'unified';
+      savePrefs();
+      render();
+    });
+
+    el.filterToggleBtn.addEventListener('click', () => {
+      const next = !el.filterDrawer.classList.contains('is-open');
+      setFilterDrawerOpen(next);
+      if (next) {
+        setTimeout(() => el.searchInput.focus(), 30);
+      }
+    });
+
+    el.activeFilterChip.addEventListener('click', () => {
+      state.prefs.filter = 'active';
+      state.search = '';
+      el.searchInput.value = '';
       savePrefs();
       render();
     });
@@ -1600,8 +1684,27 @@
       const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 
       if (e.key === 'Escape') {
-        if (el.editModalBackdrop.classList.contains('is-open')) closeEditModal();
-        if (el.alertsModalBackdrop.classList.contains('is-open')) closeAlertsModal();
+        if (el.editModalBackdrop.classList.contains('is-open')) {
+          closeEditModal();
+          return;
+        }
+        if (el.alertsModalBackdrop.classList.contains('is-open')) {
+          closeAlertsModal();
+          return;
+        }
+        if (el.filterDrawer.classList.contains('is-open') && !el.searchInput.value.trim()) {
+          setFilterDrawerOpen(false);
+          return;
+        }
+        if (
+          el.composerCard.classList.contains('is-expanded') &&
+          !el.newTaskTitle.value.trim() &&
+          !el.newTaskReminderTime.value &&
+          !el.newTaskCategory.value.trim()
+        ) {
+          setComposerExpanded(false);
+          el.newTaskTitle.blur();
+        }
         return;
       }
 
@@ -1616,9 +1719,11 @@
 
       if (!isTyping && e.key.toLowerCase() === 'n' && !e.metaKey && !e.ctrlKey) {
         e.preventDefault();
+        setComposerExpanded(true);
         el.newTaskTitle.focus();
       } else if (!isTyping && e.key === '/' && !e.metaKey && !e.ctrlKey) {
         e.preventDefault();
+        setFilterDrawerOpen(true);
         el.searchInput.focus();
       }
     });
