@@ -1,6 +1,6 @@
 /* ==========================================================================
    Cadence — Corporate & Private Task Workspace
-   Client-side state, persistence, filtering, privacy shield & interactions
+   Client-side state, persistence, work notifications, reminders, privacy shield
    ========================================================================== */
 
 (() => {
@@ -16,21 +16,60 @@
     normal: 'P3 · Normal',
   };
 
+  function pad2(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  function toLocalDateIso(dt) {
+    return `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
+  }
+
+  function toLocalTimeStr(dt) {
+    return `${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`;
+  }
+
   function getTodayIso() {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    const d = String(now.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
+    return toLocalDateIso(new Date());
   }
 
   function getOffsetIso(days) {
     const dt = new Date();
     dt.setDate(dt.getDate() + days);
-    const y = dt.getFullYear();
-    const m = String(dt.getMonth() + 1).padStart(2, '0');
-    const d = String(dt.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
+    return toLocalDateIso(dt);
+  }
+
+  function buildReminderIso(dateStr, timeStr) {
+    if (!timeStr) return '';
+    const d = dateStr || getTodayIso();
+    return `${d}T${timeStr}`;
+  }
+
+  function parseReminderMs(reminderAt) {
+    if (!reminderAt || typeof reminderAt !== 'string') return NaN;
+    const match = reminderAt.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+    if (!match) return NaN;
+    const dt = new Date(
+      Number(match[1]),
+      Number(match[2]) - 1,
+      Number(match[3]),
+      Number(match[4]),
+      Number(match[5]),
+      0,
+      0
+    );
+    return dt.getTime();
+  }
+
+  function splitReminderIso(reminderAt) {
+    if (!reminderAt || !reminderAt.includes('T')) return { date: '', time: '' };
+    const [date, timeRaw] = reminderAt.split('T');
+    return { date, time: (timeRaw || '').slice(0, 5) };
+  }
+
+  function getUpcomingSampleReminder(hoursAhead) {
+    const dt = new Date(Date.now() + hoursAhead * 60 * 60 * 1000);
+    dt.setMinutes(Math.ceil(dt.getMinutes() / 15) * 15, 0, 0);
+    return `${toLocalDateIso(dt)}T${toLocalTimeStr(dt)}`;
   }
 
   function createSeedTasks() {
@@ -47,6 +86,8 @@
         workspace: 'corporate',
         priority: 'urgent',
         due: today,
+        reminderAt: getUpcomingSampleReminder(2),
+        notifiedAt: null,
         category: 'Leadership',
         pinned: true,
         completed: false,
@@ -59,6 +100,8 @@
         workspace: 'corporate',
         priority: 'high',
         due: today,
+        reminderAt: '',
+        notifiedAt: null,
         category: 'Client',
         pinned: false,
         completed: false,
@@ -71,6 +114,8 @@
         workspace: 'corporate',
         priority: 'normal',
         due: tomorrow,
+        reminderAt: `${tomorrow}T09:30`,
+        notifiedAt: null,
         category: '1:1 Review',
         pinned: false,
         completed: false,
@@ -83,6 +128,8 @@
         workspace: 'corporate',
         priority: 'normal',
         due: nextWeek,
+        reminderAt: '',
+        notifiedAt: null,
         category: 'Finance',
         pinned: false,
         completed: true,
@@ -95,6 +142,8 @@
         workspace: 'private',
         priority: 'high',
         due: today,
+        reminderAt: '',
+        notifiedAt: null,
         category: 'Health',
         pinned: true,
         completed: false,
@@ -107,6 +156,8 @@
         workspace: 'private',
         priority: 'normal',
         due: tomorrow,
+        reminderAt: '',
+        notifiedAt: null,
         category: 'Personal Finance',
         pinned: false,
         completed: false,
@@ -119,6 +170,8 @@
         workspace: 'private',
         priority: 'normal',
         due: nextWeek,
+        reminderAt: '',
+        notifiedAt: null,
         category: 'Family',
         pinned: false,
         completed: false,
@@ -127,12 +180,29 @@
     ];
   }
 
+  function normalizeTask(t, idx = 0) {
+    return {
+      id: typeof t.id === 'string' ? t.id : `task-${Date.now()}-${idx}`,
+      title: String(t.title || '').trim(),
+      notes: typeof t.notes === 'string' ? t.notes : '',
+      workspace: t.workspace === 'private' ? 'private' : 'corporate',
+      priority: ['urgent', 'high', 'normal'].includes(t.priority) ? t.priority : 'normal',
+      due: typeof t.due === 'string' ? t.due : '',
+      reminderAt: typeof t.reminderAt === 'string' ? t.reminderAt : '',
+      notifiedAt: typeof t.notifiedAt === 'string' ? t.notifiedAt : null,
+      category: typeof t.category === 'string' ? t.category : '',
+      pinned: Boolean(t.pinned),
+      completed: Boolean(t.completed),
+      createdAt: typeof t.createdAt === 'number' ? t.createdAt : Date.now() - idx,
+    };
+  }
+
   function loadTasks() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return createSeedTasks();
       const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed : createSeedTasks();
+      return Array.isArray(parsed) ? parsed.map(normalizeTask) : createSeedTasks();
     } catch {
       return createSeedTasks();
     }
@@ -149,6 +219,9 @@
       layout: 'split',
       privacyMode: false,
       theme: prefersDark ? 'dark' : 'light',
+      notifScope: 'corporate', // 'corporate' | 'all'
+      notifSound: true,
+      notifMaskPrivate: true,
     };
     try {
       const raw = localStorage.getItem(PREFS_KEY);
@@ -165,13 +238,14 @@
     search: '',
     lastDeleted: null,
     toastTimer: null,
+    activeAlertIds: [],
   };
 
   function saveTasks() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state.tasks));
     } catch {
-      // Ignore quota errors in restricted storage environments
+      // Ignore quota errors
     }
   }
 
@@ -186,12 +260,15 @@
   // DOM References
   const el = {
     todayDateLabel: document.getElementById('todayDateLabel'),
+    alertsBtn: document.getElementById('alertsBtn'),
+    alertsBadge: document.getElementById('alertsBadge'),
     privacyToggleBtn: document.getElementById('privacyToggleBtn'),
     privacyToggleLabel: document.getElementById('privacyToggleLabel'),
     privacyDisableBtn: document.getElementById('privacyDisableBtn'),
     themeToggleBtn: document.getElementById('themeToggleBtn'),
     themeIconSun: document.getElementById('themeIconSun'),
     themeIconMoon: document.getElementById('themeIconMoon'),
+    reminderAlertStack: document.getElementById('reminderAlertStack'),
 
     tabButtons: Array.from(document.querySelectorAll('.tab-btn')),
     countAll: document.getElementById('countAll'),
@@ -209,6 +286,7 @@
     composerWsButtons: Array.from(document.querySelectorAll('.ws-choice')),
     newTaskPriority: document.getElementById('newTaskPriority'),
     newTaskDue: document.getElementById('newTaskDue'),
+    newTaskReminderTime: document.getElementById('newTaskReminderTime'),
     newTaskCategory: document.getElementById('newTaskCategory'),
 
     filterButtons: Array.from(document.querySelectorAll('.filter-pill')),
@@ -232,7 +310,24 @@
     editTaskWorkspace: document.getElementById('editTaskWorkspace'),
     editTaskPriority: document.getElementById('editTaskPriority'),
     editTaskDue: document.getElementById('editTaskDue'),
+    editTaskReminderTime: document.getElementById('editTaskReminderTime'),
     editTaskCategory: document.getElementById('editTaskCategory'),
+    presetChips: Array.from(document.querySelectorAll('.preset-chip')),
+    modalCalendarBtn: document.getElementById('modalCalendarBtn'),
+    modalWhatsappBtn: document.getElementById('modalWhatsappBtn'),
+
+    alertsModalBackdrop: document.getElementById('alertsModalBackdrop'),
+    closeAlertsModalBtn: document.getElementById('closeAlertsModalBtn'),
+    notifStatusBadge: document.getElementById('notifStatusBadge'),
+    enableNotifBtn: document.getElementById('enableNotifBtn'),
+    testNotifBtn: document.getElementById('testNotifBtn'),
+    notifScopeSelect: document.getElementById('notifScopeSelect'),
+    notifSoundToggle: document.getElementById('notifSoundToggle'),
+    notifMaskPrivateToggle: document.getElementById('notifMaskPrivateToggle'),
+    upcomingRemindersCount: document.getElementById('upcomingRemindersCount'),
+    upcomingRemindersList: document.getElementById('upcomingRemindersList'),
+    exportAllIcsBtn: document.getElementById('exportAllIcsBtn'),
+    whatsappWorkBriefBtn: document.getElementById('whatsappWorkBriefBtn'),
 
     toastBar: document.getElementById('toastBar'),
     toastMessage: document.getElementById('toastMessage'),
@@ -270,6 +365,27 @@
     return { text: label, cls: '' };
   }
 
+  function formatReminderLabel(reminderAt, isCompleted) {
+    const ms = parseReminderMs(reminderAt);
+    if (Number.isNaN(ms)) return null;
+    const dt = new Date(ms);
+    const dateIso = toLocalDateIso(dt);
+    const today = getTodayIso();
+    const tomorrow = getOffsetIso(1);
+    const timeLabel = dt.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+
+    let prefix = '';
+    if (dateIso === today) prefix = '';
+    else if (dateIso === tomorrow) prefix = 'Tmrw · ';
+    else prefix = `${dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · `;
+
+    const isDueNow = !isCompleted && ms <= Date.now();
+    return {
+      text: `${prefix}${timeLabel}`,
+      isDueNow,
+    };
+  }
+
   function showToast(message, actionText, onAction) {
     clearTimeout(state.toastTimer);
     el.toastMessage.textContent = message;
@@ -290,6 +406,406 @@
 
   function hideToast() {
     el.toastBar.classList.remove('is-visible');
+  }
+
+  // Gentle synthesized chime via Web Audio API (no external audio files)
+  function playAlertChime() {
+    if (!state.prefs.notifSound) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const notes = [587.33, 880.0]; // D5 -> A5 calm executive chime
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + i * 0.14);
+        gain.gain.setValueAtTime(0.001, now + i * 0.14);
+        gain.gain.exponentialRampToValueAtTime(0.09, now + i * 0.14 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.14 + 0.42);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + i * 0.14);
+        osc.stop(now + i * 0.14 + 0.45);
+      });
+    } catch {
+      // AudioContext may be blocked before user interaction
+    }
+  }
+
+  function getNotificationPermission() {
+    if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
+    return window.Notification.permission;
+  }
+
+  function shouldNotifyTask(task) {
+    if (!task || task.completed || !task.reminderAt) return false;
+    if (state.prefs.notifScope === 'corporate' && task.workspace !== 'corporate') return false;
+    return true;
+  }
+
+  function sendBrowserNotification(title, body, tag) {
+    if (getNotificationPermission() !== 'granted') return false;
+    try {
+      const n = new window.Notification(title, {
+        body,
+        tag: tag || `cadence-${Date.now()}`,
+        requireInteraction: false,
+      });
+      n.onclick = () => {
+        window.focus();
+        n.close();
+      };
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function dispatchReminderAlert(task, isTest = false) {
+    const isPrivate = task.workspace === 'private';
+    const maskPrivate = isPrivate && (state.prefs.notifMaskPrivate || state.prefs.privacyMode);
+
+    const notifTitle = isPrivate
+      ? 'Cadence · Private Reminder'
+      : `Cadence · Work Reminder${task.priority === 'urgent' ? ' (P1 Urgent)' : ''}`;
+    const notifBody = maskPrivate
+      ? 'You have a private reminder due now.'
+      : task.notes
+      ? `${task.title} — ${task.notes}`
+      : task.title;
+
+    sendBrowserNotification(notifTitle, notifBody, isTest ? 'cadence-test' : `cadence-${task.id}`);
+    playAlertChime();
+
+    if (!isTest && !state.activeAlertIds.includes(task.id)) {
+      state.activeAlertIds.unshift(task.id);
+    }
+  }
+
+  function checkDueReminders() {
+    const now = Date.now();
+    let changed = false;
+
+    for (const task of state.tasks) {
+      if (!shouldNotifyTask(task)) continue;
+      const ms = parseReminderMs(task.reminderAt);
+      if (Number.isNaN(ms)) continue;
+
+      if (ms <= now && task.notifiedAt !== task.reminderAt) {
+        task.notifiedAt = task.reminderAt;
+        dispatchReminderAlert(task, false);
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      saveTasks();
+      render();
+    }
+  }
+
+  function snoozeReminder(taskId, minutes) {
+    const task = state.tasks.find((t) => t.id === taskId);
+    if (!task) return;
+    const nextDt = new Date(Date.now() + minutes * 60 * 1000);
+    task.reminderAt = `${toLocalDateIso(nextDt)}T${toLocalTimeStr(nextDt)}`;
+    task.notifiedAt = null;
+    if (!task.due) task.due = toLocalDateIso(nextDt);
+    state.activeAlertIds = state.activeAlertIds.filter((id) => id !== taskId);
+    saveTasks();
+    render();
+    showToast(`Snoozed for ${minutes >= 60 ? `${minutes / 60} hour` : `${minutes} mins`}`);
+  }
+
+  function dismissAlert(taskId) {
+    state.activeAlertIds = state.activeAlertIds.filter((id) => id !== taskId);
+    renderAlertStack();
+  }
+
+  function renderAlertStack() {
+    const alertTasks = state.activeAlertIds
+      .map((id) => state.tasks.find((t) => t.id === id))
+      .filter((t) => t && !t.completed);
+
+    if (alertTasks.length === 0) {
+      el.reminderAlertStack.innerHTML = '';
+      return;
+    }
+
+    el.reminderAlertStack.innerHTML = alertTasks
+      .map((task) => {
+        const isPriv = task.workspace === 'private';
+        const masked = isPriv && state.prefs.privacyMode;
+        const displayTitle = masked ? 'Private reminder due (Screen-Share Safe)' : task.title;
+
+        return `
+          <div class="reminder-alert-card ${isPriv ? 'is-private' : ''}" data-alert-id="${escapeHtml(task.id)}">
+            <div class="reminder-alert-main">
+              <div class="reminder-bell-badge" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                  <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                </svg>
+              </div>
+              <div class="reminder-alert-copy">
+                <div class="reminder-alert-kicker">${isPriv ? 'Private Reminder' : 'Corporate Work Reminder'}</div>
+                <p class="reminder-alert-title">${escapeHtml(displayTitle)}</p>
+              </div>
+            </div>
+            <div class="reminder-alert-actions">
+              <button type="button" class="btn-subtle btn-compact" data-alert-action="snooze15">Snooze 15m</button>
+              <button type="button" class="btn-subtle btn-compact" data-alert-action="snooze60">Snooze 1h</button>
+              <button type="button" class="btn-primary btn-compact" data-alert-action="done">Mark Done</button>
+              <button type="button" class="row-icon-btn" data-alert-action="dismiss" aria-label="Dismiss reminder">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  // Calendar (.ics) export with native VALARM for iPad / macOS / Outlook
+  function formatIcsLocalDate(dt) {
+    return `${dt.getFullYear()}${pad2(dt.getMonth() + 1)}${pad2(dt.getDate())}T${pad2(dt.getHours())}${pad2(dt.getMinutes())}00`;
+  }
+
+  function escapeIcsText(str) {
+    return String(str || '')
+      .replace(/\\/g, '\\\\')
+      .replace(/;/g, '\\;')
+      .replace(/,/g, '\\,')
+      .replace(/\r?\n/g, '\\n');
+  }
+
+  function buildIcsForTasks(tasks) {
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+    const events = tasks.map((task) => {
+      let startDt;
+      const remMs = parseReminderMs(task.reminderAt);
+      if (!Number.isNaN(remMs)) {
+        startDt = new Date(remMs);
+      } else if (task.due) {
+        const [y, m, d] = task.due.split('-').map(Number);
+        startDt = new Date(y, m - 1, d, 9, 0, 0);
+      } else {
+        startDt = new Date(Date.now() + 30 * 60 * 1000);
+      }
+      const endDt = new Date(startDt.getTime() + 30 * 60 * 1000);
+      const wsLabel = task.workspace === 'corporate' ? '[Work]' : '[Private]';
+      const summary = `${wsLabel} ${task.title}`;
+      const desc = [
+        task.notes || '',
+        `Priority: ${PRIORITY_LABELS[task.priority] || 'P3 · Normal'}`,
+        task.category ? `Tag: ${task.category}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      return [
+        'BEGIN:VEVENT',
+        `UID:${task.id}@cadence.local`,
+        `DTSTAMP:${stamp}`,
+        `DTSTART:${formatIcsLocalDate(startDt)}`,
+        `DTEND:${formatIcsLocalDate(endDt)}`,
+        `SUMMARY:${escapeIcsText(summary)}`,
+        `DESCRIPTION:${escapeIcsText(desc)}`,
+        'BEGIN:VALARM',
+        'ACTION:DISPLAY',
+        `DESCRIPTION:${escapeIcsText(summary)}`,
+        'TRIGGER:PT0M',
+        'END:VALARM',
+        'END:VEVENT',
+      ].join('\r\n');
+    });
+
+    return [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//Cadence//Corporate & Private Tasks//EN',
+      'CALSCALE:GREGORIAN',
+      ...events,
+      'END:VCALENDAR',
+      '',
+    ].join('\r\n');
+  }
+
+  function downloadIcsFile(icsContent, filename) {
+    const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportTaskToCalendar(task) {
+    if (!task) return;
+    const ics = buildIcsForTasks([task]);
+    const slug = task.title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 32) || 'reminder';
+    downloadIcsFile(ics, `cadence-${slug}.ics`);
+    showToast('Calendar alarm (.ics) downloaded');
+  }
+
+  function exportScheduledWorkToCalendar() {
+    const targets = state.tasks.filter(
+      (t) =>
+        !t.completed &&
+        t.reminderAt &&
+        (state.prefs.notifScope === 'all' || t.workspace === 'corporate')
+    );
+    if (targets.length === 0) {
+      showToast('No scheduled reminders to export');
+      return;
+    }
+    downloadIcsFile(buildIcsForTasks(targets), `cadence-reminders-${getTodayIso()}.ics`);
+    showToast(`Exported ${targets.length} reminder${targets.length === 1 ? '' : 's'} to Calendar (.ics)`);
+  }
+
+  function openWhatsappText(text) {
+    const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
+
+  function shareTaskToWhatsapp(task) {
+    if (!task) return;
+    const rem = formatReminderLabel(task.reminderAt, task.completed);
+    const lines = [
+      `*${task.workspace === 'corporate' ? 'Work' : 'Private'} Reminder*`,
+      `• ${task.title}`,
+      task.due ? `Due: ${task.due}${rem ? ` at ${rem.text}` : ''}` : rem ? `Remind: ${rem.text}` : '',
+      task.notes ? `Notes: ${task.notes}` : '',
+    ].filter(Boolean);
+    openWhatsappText(lines.join('\n'));
+  }
+
+  function shareWorkBriefToWhatsapp() {
+    const corpActive = filterAndSortTasks(
+      state.tasks.filter((t) => t.workspace === 'corporate' && !t.completed)
+    );
+    if (corpActive.length === 0) {
+      showToast('No active corporate tasks to share');
+      return;
+    }
+    const header = `*Corporate Work Brief (${new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })})*`;
+    const items = corpActive.slice(0, 12).map((t, i) => {
+      const rem = formatReminderLabel(t.reminderAt, t.completed);
+      const prio = t.priority === 'urgent' ? '[P1] ' : t.priority === 'high' ? '[P2] ' : '';
+      return `${i + 1}. ${prio}${t.title}${rem ? ` (Remind: ${rem.text})` : ''}`;
+    });
+    openWhatsappText([header, '', ...items].join('\n'));
+  }
+
+  function updateAlertsUI() {
+    const perm = getNotificationPermission();
+    const scheduledCount = state.tasks.filter(
+      (t) =>
+        !t.completed &&
+        t.reminderAt &&
+        (state.prefs.notifScope === 'all' || t.workspace === 'corporate')
+    ).length;
+
+    if (scheduledCount > 0) {
+      el.alertsBadge.textContent = String(scheduledCount);
+      el.alertsBadge.style.display = 'inline-block';
+    } else {
+      el.alertsBadge.style.display = 'none';
+    }
+    el.alertsBtn.classList.toggle('has-live-alerts', perm === 'granted' && scheduledCount > 0);
+
+    // Status pill inside Alerts Modal
+    el.notifStatusBadge.classList.remove('is-granted', 'is-denied');
+    if (perm === 'granted') {
+      el.notifStatusBadge.textContent = 'Enabled';
+      el.notifStatusBadge.classList.add('is-granted');
+      el.enableNotifBtn.textContent = 'Notifications Enabled';
+      el.enableNotifBtn.disabled = true;
+    } else if (perm === 'denied') {
+      el.notifStatusBadge.textContent = 'Blocked in Browser Settings';
+      el.notifStatusBadge.classList.add('is-denied');
+      el.enableNotifBtn.textContent = 'Blocked';
+      el.enableNotifBtn.disabled = true;
+    } else if (perm === 'unsupported') {
+      el.notifStatusBadge.textContent = 'Use Add to Home Screen / Calendar (.ics)';
+      el.enableNotifBtn.textContent = 'Not Supported Here';
+      el.enableNotifBtn.disabled = true;
+    } else {
+      el.notifStatusBadge.textContent = 'Not Enabled Yet';
+      el.enableNotifBtn.textContent = 'Enable Notifications';
+      el.enableNotifBtn.disabled = false;
+    }
+
+    el.notifScopeSelect.value = state.prefs.notifScope;
+    el.notifSoundToggle.checked = Boolean(state.prefs.notifSound);
+    el.notifMaskPrivateToggle.checked = Boolean(state.prefs.notifMaskPrivate);
+
+    // Render Upcoming Reminders list in Alerts Modal
+    const upcoming = state.tasks
+      .filter((t) => !t.completed && t.reminderAt)
+      .sort((a, b) => (parseReminderMs(a.reminderAt) || 0) - (parseReminderMs(b.reminderAt) || 0));
+
+    el.upcomingRemindersCount.textContent = `${upcoming.length} scheduled`;
+
+    if (upcoming.length === 0) {
+      el.upcomingRemindersList.innerHTML =
+        '<li class="upcoming-empty">No reminders set yet. Pick a reminder time when adding or editing a task.</li>';
+    } else {
+      el.upcomingRemindersList.innerHTML = upcoming
+        .map((t) => {
+          const info = formatReminderLabel(t.reminderAt, t.completed);
+          const masked = t.workspace === 'private' && state.prefs.privacyMode;
+          const wsTag = t.workspace === 'corporate' ? 'Work' : 'Private';
+          const title = masked ? 'Private reminder (shielded)' : t.title;
+          return `
+            <li class="upcoming-item">
+              <span class="upcoming-item-title">
+                <span class="meta-tag ${t.workspace === 'corporate' ? 'meta-ws-corp' : 'meta-ws-priv'}" style="margin-right:6px">${wsTag}</span>${escapeHtml(title)}
+              </span>
+              <span class="upcoming-item-time">${info ? escapeHtml(info.text) : ''}</span>
+            </li>
+          `;
+        })
+        .join('');
+    }
+  }
+
+  async function requestNotificationPermission() {
+    if (!('Notification' in window)) {
+      showToast('Browser notifications unavailable — use Add to Home Screen or Calendar (.ics)');
+      return;
+    }
+    try {
+      const result = await window.Notification.requestPermission();
+      updateAlertsUI();
+      if (result === 'granted') {
+        showToast('Work notifications enabled');
+        sendBrowserNotification(
+          'Cadence · Notifications Active',
+          state.prefs.notifScope === 'corporate'
+            ? 'You will receive alerts for scheduled Corporate work reminders.'
+            : 'You will receive alerts for Corporate & Private reminders.',
+          'cadence-welcome'
+        );
+      } else if (result === 'denied') {
+        showToast('Notifications blocked — allow them in browser site settings');
+      }
+    } catch {
+      showToast('Could not request notification permission');
+    }
   }
 
   function applyTheme() {
@@ -330,6 +846,7 @@
       if (state.prefs.filter === 'active' && t.completed) return false;
       if (state.prefs.filter === 'completed' && !t.completed) return false;
       if (state.prefs.filter === 'today' && (t.completed || t.due !== today)) return false;
+      if (state.prefs.filter === 'reminders' && (t.completed || !t.reminderAt)) return false;
       if (
         state.prefs.filter === 'priority' &&
         (t.completed || (t.priority !== 'urgent' && t.priority !== 'high'))
@@ -338,7 +855,6 @@
       }
 
       if (query) {
-        // When screen-share privacy is active, never leak private tasks via search
         if (state.prefs.privacyMode && t.workspace === 'private') return false;
         const hay = `${t.title} ${t.notes || ''} ${t.category || ''}`.toLowerCase();
         if (!hay.includes(query)) return false;
@@ -349,6 +865,10 @@
     filtered.sort((a, b) => {
       if (a.completed !== b.completed) return a.completed ? 1 : -1;
       if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+
+      if (state.prefs.filter === 'reminders') {
+        return (parseReminderMs(a.reminderAt) || Infinity) - (parseReminderMs(b.reminderAt) || Infinity);
+      }
 
       if (state.prefs.sort === 'priority') {
         const diff = (PRIORITY_WEIGHT[b.priority] || 1) - (PRIORITY_WEIGHT[a.priority] || 1);
@@ -374,6 +894,7 @@
 
   function renderTaskRow(task, showWorkspaceBadge) {
     const dueInfo = formatDueDate(task.due, task.completed);
+    const remInfo = formatReminderLabel(task.reminderAt, task.completed);
     const prioClass =
       task.priority === 'urgent'
         ? 'meta-prio-urgent'
@@ -393,6 +914,16 @@
 
     const dueBadge = dueInfo
       ? `<span class="meta-due ${dueInfo.cls}">${escapeHtml(dueInfo.text)}</span>`
+      : '';
+
+    const remBadge = remInfo
+      ? `<span class="meta-reminder ${remInfo.isDueNow ? 'is-due-now' : ''}" title="Scheduled reminder">
+           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+             <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+             <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+           </svg>
+           ${escapeHtml(remInfo.text)}
+         </span>`
       : '';
 
     const notesHtml = task.notes
@@ -423,6 +954,7 @@
             ${wsBadge}
             <span class="meta-tag ${prioClass}">${PRIORITY_LABELS[task.priority] || 'P3 · Normal'}</span>
             ${catBadge}
+            ${remBadge}
             ${dueBadge}
           </div>
         </div>
@@ -498,7 +1030,6 @@
   }
 
   function render() {
-    // Update tab active states & counts (active / remaining tasks)
     const corpActive = state.tasks.filter((t) => t.workspace === 'corporate' && !t.completed).length;
     const privActive = state.tasks.filter((t) => t.workspace === 'private' && !t.completed).length;
     el.countAll.textContent = String(corpActive + privActive);
@@ -509,7 +1040,6 @@
       btn.setAttribute('aria-selected', String(btn.dataset.workspace === state.prefs.workspace));
     });
 
-    // Update completion progress bar for active workspace scope
     const scopedTasks =
       state.prefs.workspace === 'all'
         ? state.tasks
@@ -520,19 +1050,16 @@
     el.progressFill.style.width = `${pct}%`;
     el.progressMeta.textContent = `${doneCount}/${totalCount}`;
 
-    // Layout toggle visibility (only relevant in "All Tasks" tab)
     const showLayoutToggle = state.prefs.workspace === 'all';
     el.layoutToggleGroup.style.visibility = showLayoutToggle ? 'visible' : 'hidden';
     el.layoutSplitBtn.setAttribute('aria-pressed', String(state.prefs.layout === 'split'));
     el.layoutUnifiedBtn.setAttribute('aria-pressed', String(state.prefs.layout === 'unified'));
 
-    // Filter pills & sort
     el.filterButtons.forEach((btn) => {
       btn.setAttribute('aria-pressed', String(btn.dataset.filter === state.prefs.filter));
     });
     el.sortSelect.value = state.prefs.sort;
 
-    // Render board
     const isSplit = state.prefs.workspace === 'all' && state.prefs.layout === 'split';
     el.boardContainer.classList.toggle('is-split', isSplit);
 
@@ -598,6 +1125,9 @@
         emptyDesc: 'Try switching filters or adding a new task above.',
       });
     }
+
+    renderAlertStack();
+    updateAlertsUI();
   }
 
   // Task Mutations
@@ -606,13 +1136,19 @@
     const title = el.newTaskTitle.value.trim();
     if (!title) return;
 
+    const remTime = el.newTaskReminderTime.value;
+    const due = el.newTaskDue.value || (remTime ? getTodayIso() : '');
+    const reminderAt = buildReminderIso(due, remTime);
+
     const newTask = {
       id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       title,
       notes: '',
       workspace: state.prefs.composerWorkspace,
       priority: el.newTaskPriority.value,
-      due: el.newTaskDue.value || '',
+      due,
+      reminderAt,
+      notifiedAt: null,
       category: el.newTaskCategory.value.trim(),
       pinned: false,
       completed: false,
@@ -622,7 +1158,6 @@
     state.tasks.unshift(newTask);
     saveTasks();
 
-    // If user is currently viewing only completed tasks, flip back to active so they see the new task
     if (state.prefs.filter === 'completed') {
       state.prefs.filter = 'active';
       savePrefs();
@@ -630,15 +1165,29 @@
 
     el.newTaskTitle.value = '';
     el.newTaskCategory.value = '';
+    el.newTaskReminderTime.value = '';
     el.newTaskPriority.value = 'normal';
     render();
-    showToast(`Added to ${newTask.workspace === 'corporate' ? 'Corporate' : 'Private'}`);
+
+    if (reminderAt) {
+      const remLabel = formatReminderLabel(reminderAt, false);
+      showToast(
+        `Added to ${newTask.workspace === 'corporate' ? 'Corporate' : 'Private'} · Reminder ${remLabel ? remLabel.text : ''}`,
+        getNotificationPermission() === 'default' ? 'Enable Alerts' : '',
+        getNotificationPermission() === 'default' ? () => openAlertsModal() : null
+      );
+    } else {
+      showToast(`Added to ${newTask.workspace === 'corporate' ? 'Corporate' : 'Private'}`);
+    }
   }
 
   function toggleTask(id) {
     const task = state.tasks.find((t) => t.id === id);
     if (!task) return;
     task.completed = !task.completed;
+    if (task.completed) {
+      state.activeAlertIds = state.activeAlertIds.filter((aid) => aid !== id);
+    }
     saveTasks();
     render();
   }
@@ -655,6 +1204,7 @@
     const idx = state.tasks.findIndex((t) => t.id === id);
     if (idx === -1) return;
     const [removed] = state.tasks.splice(idx, 1);
+    state.activeAlertIds = state.activeAlertIds.filter((aid) => aid !== id);
     state.lastDeleted = { task: removed, index: idx };
     saveTasks();
     render();
@@ -675,12 +1225,14 @@
       return;
     }
 
+    const remParts = splitReminderIso(task.reminderAt);
     el.editTaskId.value = task.id;
     el.editTaskTitle.value = task.title;
     el.editTaskNotes.value = task.notes || '';
     el.editTaskWorkspace.value = task.workspace;
     el.editTaskPriority.value = task.priority;
-    el.editTaskDue.value = task.due || '';
+    el.editTaskDue.value = task.due || remParts.date || '';
+    el.editTaskReminderTime.value = remParts.time || '';
     el.editTaskCategory.value = task.category || '';
 
     el.editModalBackdrop.classList.add('is-open');
@@ -689,6 +1241,53 @@
 
   function closeEditModal() {
     el.editModalBackdrop.classList.remove('is-open');
+  }
+
+  function openAlertsModal() {
+    updateAlertsUI();
+    el.alertsModalBackdrop.classList.add('is-open');
+  }
+
+  function closeAlertsModal() {
+    el.alertsModalBackdrop.classList.remove('is-open');
+  }
+
+  function applyReminderPreset(preset) {
+    if (preset === 'clear') {
+      el.editTaskReminderTime.value = '';
+      return;
+    }
+    let dt;
+    if (preset === '15m') {
+      dt = new Date(Date.now() + 15 * 60 * 1000);
+    } else if (preset === '1h') {
+      dt = new Date(Date.now() + 60 * 60 * 1000);
+    } else if (preset === 'tomorrow9') {
+      dt = new Date();
+      dt.setDate(dt.getDate() + 1);
+      dt.setHours(9, 0, 0, 0);
+    }
+    if (!dt) return;
+    el.editTaskDue.value = toLocalDateIso(dt);
+    el.editTaskReminderTime.value = toLocalTimeStr(dt);
+  }
+
+  function getDraftModalTask() {
+    const id = el.editTaskId.value;
+    const existing = state.tasks.find((t) => t.id === id);
+    if (!existing) return null;
+    const due = el.editTaskDue.value || '';
+    const remTime = el.editTaskReminderTime.value || '';
+    return {
+      ...existing,
+      title: el.editTaskTitle.value.trim() || existing.title,
+      notes: el.editTaskNotes.value.trim(),
+      workspace: el.editTaskWorkspace.value,
+      priority: el.editTaskPriority.value,
+      due,
+      reminderAt: buildReminderIso(due, remTime),
+      category: el.editTaskCategory.value.trim(),
+    };
   }
 
   function saveEditModal(e) {
@@ -700,11 +1299,20 @@
     const title = el.editTaskTitle.value.trim();
     if (!title) return;
 
+    const remTime = el.editTaskReminderTime.value;
+    const due = el.editTaskDue.value || (remTime ? getTodayIso() : '');
+    const nextReminder = buildReminderIso(due, remTime);
+
     task.title = title;
     task.notes = el.editTaskNotes.value.trim();
     task.workspace = el.editTaskWorkspace.value;
     task.priority = el.editTaskPriority.value;
-    task.due = el.editTaskDue.value || '';
+    task.due = due;
+    if (task.reminderAt !== nextReminder) {
+      task.reminderAt = nextReminder;
+      task.notifiedAt = null;
+      state.activeAlertIds = state.activeAlertIds.filter((aid) => aid !== id);
+    }
     task.category = el.editTaskCategory.value.trim();
 
     saveTasks();
@@ -758,18 +1366,7 @@
         if (!Array.isArray(incoming)) throw new Error('Invalid format');
         const cleaned = incoming
           .filter((t) => t && typeof t.title === 'string' && t.title.trim())
-          .map((t, idx) => ({
-            id: typeof t.id === 'string' ? t.id : `imp-${Date.now()}-${idx}`,
-            title: t.title.trim(),
-            notes: typeof t.notes === 'string' ? t.notes : '',
-            workspace: t.workspace === 'private' ? 'private' : 'corporate',
-            priority: ['urgent', 'high', 'normal'].includes(t.priority) ? t.priority : 'normal',
-            due: typeof t.due === 'string' ? t.due : '',
-            category: typeof t.category === 'string' ? t.category : '',
-            pinned: Boolean(t.pinned),
-            completed: Boolean(t.completed),
-            createdAt: typeof t.createdAt === 'number' ? t.createdAt : Date.now() - idx,
-          }));
+          .map((t, idx) => normalizeTask(t, idx));
         state.tasks = cleaned;
         saveTasks();
         render();
@@ -855,6 +1452,79 @@
       applyTheme();
     });
 
+    // Work Alerts Modal Events
+    el.alertsBtn.addEventListener('click', openAlertsModal);
+    el.closeAlertsModalBtn.addEventListener('click', closeAlertsModal);
+    el.alertsModalBackdrop.addEventListener('click', (e) => {
+      if (e.target === el.alertsModalBackdrop) closeAlertsModal();
+    });
+
+    el.enableNotifBtn.addEventListener('click', requestNotificationPermission);
+    el.testNotifBtn.addEventListener('click', () => {
+      const sample = state.tasks.find((t) => t.workspace === 'corporate' && !t.completed) || {
+        id: 'test-work',
+        title: 'Sample corporate deadline reminder',
+        notes: 'Notifications are working smoothly on this device.',
+        workspace: 'corporate',
+        priority: 'urgent',
+      };
+      const sentOs = sendBrowserNotification(
+        'Cadence · Test Work Notification',
+        sample.title,
+        'cadence-test'
+      );
+      playAlertChime();
+      if (!state.activeAlertIds.includes(sample.id) && state.tasks.some((t) => t.id === sample.id)) {
+        state.activeAlertIds.unshift(sample.id);
+        renderAlertStack();
+      }
+      showToast(
+        sentOs
+          ? 'Test notification sent!'
+          : 'In-app test alert triggered (enable browser alerts for OS popups)'
+      );
+    });
+
+    el.notifScopeSelect.addEventListener('change', (e) => {
+      state.prefs.notifScope = e.target.value;
+      savePrefs();
+      updateAlertsUI();
+      showToast(
+        state.prefs.notifScope === 'corporate'
+          ? 'Notifications set to Corporate work only'
+          : 'Notifications set to Corporate & Private'
+      );
+    });
+
+    el.notifSoundToggle.addEventListener('change', (e) => {
+      state.prefs.notifSound = e.target.checked;
+      savePrefs();
+      if (state.prefs.notifSound) playAlertChime();
+    });
+
+    el.notifMaskPrivateToggle.addEventListener('change', (e) => {
+      state.prefs.notifMaskPrivate = e.target.checked;
+      savePrefs();
+    });
+
+    el.exportAllIcsBtn.addEventListener('click', exportScheduledWorkToCalendar);
+    el.whatsappWorkBriefBtn.addEventListener('click', shareWorkBriefToWhatsapp);
+
+    // Active Reminder Banner Actions
+    el.reminderAlertStack.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-alert-action]');
+      if (!btn) return;
+      const card = btn.closest('.reminder-alert-card');
+      if (!card) return;
+      const id = card.dataset.alertId;
+      const action = btn.dataset.alertAction;
+
+      if (action === 'snooze15') snoozeReminder(id, 15);
+      else if (action === 'snooze60') snoozeReminder(id, 60);
+      else if (action === 'done') toggleTask(id);
+      else if (action === 'dismiss') dismissAlert(id);
+    });
+
     // Delegated Task Board Actions
     el.boardContainer.addEventListener('click', (e) => {
       const target = e.target.closest('[data-action]');
@@ -890,7 +1560,7 @@
       }
     });
 
-    // Modal Events
+    // Edit Modal Events
     el.editTaskForm.addEventListener('submit', saveEditModal);
     el.closeModalBtn.addEventListener('click', closeEditModal);
     el.cancelModalBtn.addEventListener('click', closeEditModal);
@@ -901,6 +1571,18 @@
     });
     el.editModalBackdrop.addEventListener('click', (e) => {
       if (e.target === el.editModalBackdrop) closeEditModal();
+    });
+
+    el.presetChips.forEach((chip) => {
+      chip.addEventListener('click', () => applyReminderPreset(chip.dataset.preset));
+    });
+
+    el.modalCalendarBtn.addEventListener('click', () => {
+      exportTaskToCalendar(getDraftModalTask());
+    });
+
+    el.modalWhatsappBtn.addEventListener('click', () => {
+      shareTaskToWhatsapp(getDraftModalTask());
     });
 
     // Footer Utility Actions
@@ -917,8 +1599,9 @@
       const tag = document.activeElement?.tagName;
       const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 
-      if (e.key === 'Escape' && el.editModalBackdrop.classList.contains('is-open')) {
-        closeEditModal();
+      if (e.key === 'Escape') {
+        if (el.editModalBackdrop.classList.contains('is-open')) closeEditModal();
+        if (el.alertsModalBackdrop.classList.contains('is-open')) closeAlertsModal();
         return;
       }
 
@@ -939,6 +1622,11 @@
         el.searchInput.focus();
       }
     });
+
+    // Check reminders immediately when returning to the tab
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) checkDueReminders();
+    });
   }
 
   // Initialize
@@ -954,6 +1642,8 @@
     syncComposerWorkspace(state.prefs.composerWorkspace);
     bindEvents();
     render();
+    checkDueReminders();
+    setInterval(checkDueReminders, 15000);
   }
 
   init();

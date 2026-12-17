@@ -1340,6 +1340,379 @@ textarea.form-control {
 }
 
 /* ==========================================================================
+   Work Notifications & Reminders UI
+   ========================================================================== */
+
+.alerts-pill {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--corp-bg);
+  color: var(--corp-ink);
+}
+
+.btn-alerts.has-live-alerts {
+  border-color: var(--corp-border);
+  color: var(--corp-ink);
+}
+
+.btn-compact {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 0.82rem;
+}
+
+.field-time {
+  min-width: 118px;
+}
+
+/* Triggered Reminder Alert Banner Stack */
+.reminder-alert-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.reminder-alert-stack:empty {
+  display: none;
+}
+
+.reminder-alert-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 13px 16px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: 1px solid var(--corp-border);
+  box-shadow: var(--shadow-sm);
+  animation: modalIn 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.reminder-alert-card.is-private {
+  border-color: var(--priv-border);
+}
+
+.reminder-alert-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  min-width: 0;
+  flex: 1;
+}
+
+.reminder-bell-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--corp-bg);
+  color: var(--corp-ink);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.reminder-alert-card.is-private .reminder-bell-badge {
+  background: var(--priv-bg);
+  color: var(--priv-ink);
+}
+
+.reminder-bell-badge svg {
+  width: 17px;
+  height: 17px;
+}
+
+.reminder-alert-copy {
+  min-width: 0;
+}
+
+.reminder-alert-kicker {
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--corp-ink);
+}
+
+.reminder-alert-card.is-private .reminder-alert-kicker {
+  color: var(--priv-ink);
+}
+
+.reminder-alert-title {
+  margin: 2px 0 0;
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.reminder-alert-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Task Row Reminder Chip */
+.meta-reminder {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 500;
+  background: var(--corp-bg);
+  color: var(--corp-ink);
+}
+
+.task-item[data-ws="private"] .meta-reminder {
+  background: var(--priv-bg);
+  color: var(--priv-ink);
+}
+
+.meta-reminder.is-due-now {
+  background: var(--prio-urgent-bg);
+  color: var(--prio-urgent-ink);
+  font-weight: 600;
+}
+
+.meta-reminder svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+/* Edit Modal Presets & Quick Export */
+.preset-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.preset-chip {
+  min-height: 32px;
+  padding: 0 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-subtle);
+  font-size: 0.79rem;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.preset-chip:hover {
+  background: var(--bg-surface-hover);
+  border-color: var(--border-strong);
+  color: var(--ink-primary);
+}
+
+.modal-quick-export {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+/* Work Notifications Modal */
+.modal-card-wide {
+  max-width: 560px;
+  max-height: 90dvh;
+  overflow-y: auto;
+}
+
+.modal-subtitle {
+  margin: 3px 0 0;
+  font-size: 0.83rem;
+  color: var(--ink-secondary);
+}
+
+.alerts-section {
+  display: grid;
+  gap: 16px;
+}
+
+.alerts-status-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.alerts-status-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.alerts-status-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.alerts-status-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 0.74rem;
+  font-weight: 600;
+  background: var(--prio-normal-bg);
+  color: var(--prio-normal-ink);
+}
+
+.status-pill.is-granted {
+  background: var(--success-bg);
+  color: var(--success-ink);
+}
+
+.status-pill.is-denied {
+  background: var(--danger-bg);
+  color: var(--danger-ink);
+}
+
+.toggle-stack {
+  display: grid;
+  gap: 10px;
+}
+
+.toggle-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-subtle);
+  cursor: pointer;
+}
+
+.toggle-row input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  margin-top: 2px;
+  accent-color: var(--corp-ink);
+  flex-shrink: 0;
+}
+
+.toggle-row span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.toggle-row strong {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.toggle-row small {
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+}
+
+.upcoming-block {
+  display: grid;
+  gap: 8px;
+}
+
+.upcoming-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.upcoming-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-subtle);
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.upcoming-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 0.83rem;
+}
+
+.upcoming-item:last-child {
+  border-bottom: none;
+}
+
+.upcoming-item-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-primary);
+  font-weight: 500;
+}
+
+.upcoming-item-time {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.upcoming-empty {
+  padding: 16px;
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+}
+
+.alerts-export-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ipad-note {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+}
+
+/* ==========================================================================
    Responsive Breakpoints (iPad & Mobile)
    ========================================================================== */
 
@@ -1365,7 +1738,8 @@ textarea.form-control {
     margin-bottom: 16px;
   }
 
-  .btn-privacy .btn-label-text {
+  .btn-privacy .btn-label-text,
+  .btn-alerts .btn-label-text {
     display: none;
   }
 
@@ -1394,8 +1768,10 @@ textarea.form-control {
     justify-content: center;
   }
 
-  .field-input-sm {
+  .field-input-sm,
+  .field-time {
     width: 100%;
+    min-width: 0;
   }
 
   .toolbar-right {

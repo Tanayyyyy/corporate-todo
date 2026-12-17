@@ -1,0 +1,10 @@
+{
+  "name": "Cadence — Corporate & Private Task Workspace",
+  "short_name": "Cadence",
+  "description": "Dual-workspace corporate & private to-do list with work notifications, reminders, and screen-share privacy.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f4ef",
+  "theme_color": "#1b3b5f"
+}
